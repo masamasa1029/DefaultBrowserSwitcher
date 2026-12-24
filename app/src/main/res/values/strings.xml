@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">現在のデフォルトブラウザを表示し、タップで巡回対象の次のブラウザへ切り替えます。</string>
+</resources>

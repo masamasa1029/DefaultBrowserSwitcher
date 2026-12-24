@@ -47,6 +47,7 @@ public class BrowserTileService extends TileService {
     static void requestUpdate(Context context) {
         TileService.requestListeningState(context,
                 new ComponentName(context, BrowserTileService.class));
+        BrowserWidgetProvider.updateAllWidgets(context);
     }
 
     /** タイルが追加されたら現在の状態を反映する。 */
