@@ -7,12 +7,13 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Handler;
+import android.os.SystemClock;
+import android.util.Log;
 import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.widget.Toast;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,6 +29,10 @@ public class BrowserTileService extends TileService {
 
     /** 変換済みタイルアイコンの置き場。プロセスが生きている間だけ持つ。 */
     private static final Map<String, Icon> TILE_ICON_CACHE =
+            new ConcurrentHashMap<>();
+
+    /** ブラウザ表示名の置き場。プロセスが生きている間だけ持つ。 */
+    private static final Map<String, String> LABEL_CACHE =
             new ConcurrentHashMap<>();
 
     /** 切り替えコマンドを順番に実行する作業列。 */
@@ -58,9 +63,11 @@ public class BrowserTileService extends TileService {
     public void onStartListening() {
         super.onStartListening();
         updateTileState();
-        // 巡回対象のアイコンを先に作っておくと、タップ時の表示が速い。
+        // 巡回対象の名前とアイコンを先に作っておくと、
+        // タップ時の表示が速い。パネル表示の裏で進める。
         new Thread(() -> {
-            for (String packageName : installedCyclePackageNames()) {
+            for (String packageName : CycleSelectionStore.load(this)) {
+                labelForPackageName(packageName);
                 iconForPackageName(packageName);
             }
         }).start();
@@ -70,7 +77,10 @@ public class BrowserTileService extends TileService {
     @Override
     public void onClick() {
         super.onClick();
-        List<String> cyclePackageNames = installedCyclePackageNames();
+        long clickStartMillis = SystemClock.elapsedRealtime();
+        // タップ直後の表示を速くするため、存在確認はここではしない。
+        // 入っていないブラウザは切り替え時に失敗として知らせる。
+        List<String> cyclePackageNames = CycleSelectionStore.load(this);
         if (cyclePackageNames.size() < 2) {
             Toast.makeText(this,
                     "巡回するブラウザをアプリで2つ以上選んでね",
@@ -92,6 +102,9 @@ public class BrowserTileService extends TileService {
         // コマンドの完了を待たずにタイルを先に切り替えて表示する。
         // 失敗したら本当の状態へ戻す。
         updateTileStateFor(nextPackageName);
+        Log.d("BrowserTileService", "tile updated in "
+                + (SystemClock.elapsedRealtime() - clickStartMillis)
+                + "ms");
         int requestNumber = ++switchRequestCount;
         Handler mainHandler = new Handler(Looper.getMainLooper());
         switchExecutor.execute(() -> {
@@ -112,23 +125,11 @@ public class BrowserTileService extends TileService {
                 } else if (requestNumber == switchRequestCount) {
                     Toast.makeText(this,
                             "デフォルトブラウザ: "
-                                    + BrowserCatalog.labelForPackageName(
-                                            this, nextPackageName),
+                                    + labelForPackageName(nextPackageName),
                             Toast.LENGTH_SHORT).show();
                 }
             });
         });
-    }
-
-    /** 巡回対象のうち、今も入っているブラウザだけを順番どおりに返す。 */
-    private List<String> installedCyclePackageNames() {
-        List<String> cyclePackageNames = new ArrayList<>();
-        for (String packageName : CycleSelectionStore.load(this)) {
-            if (BrowserCatalog.isInstalled(this, packageName)) {
-                cyclePackageNames.add(packageName);
-            }
-        }
-        return cyclePackageNames;
     }
 
     /** タイルのアイコン・名前・状態を現在のデフォルトに合わせる。 */
@@ -153,8 +154,7 @@ public class BrowserTileService extends TileService {
             tile.setContentDescription(
                     "デフォルトブラウザは未設定。タップで切り替え");
         } else {
-            String currentLabel = BrowserCatalog.labelForPackageName(
-                    this, currentPackageName);
+            String currentLabel = labelForPackageName(currentPackageName);
             tile.setState(Tile.STATE_ACTIVE);
             tile.setSubtitle(currentLabel);
             tile.setIcon(iconForPackageName(currentPackageName));
@@ -162,6 +162,17 @@ public class BrowserTileService extends TileService {
                     + currentLabel + "。タップで次のブラウザへ切り替え");
         }
         tile.updateTile();
+    }
+
+    /** ブラウザ表示名を、覚えたものがあればそれを使う。 */
+    private String labelForPackageName(String packageName) {
+        String cachedLabel = LABEL_CACHE.get(packageName);
+        if (cachedLabel != null) {
+            return cachedLabel;
+        }
+        String label = BrowserCatalog.labelForPackageName(this, packageName);
+        LABEL_CACHE.put(packageName, label);
+        return label;
     }
 
     /**
@@ -184,7 +195,7 @@ public class BrowserTileService extends TileService {
         if (drawable == null) {
             return Icon.createWithResource(this, R.drawable.ic_tile_browser);
         }
-        int iconSizePixels = 144;
+        int iconSizePixels = 96;
         Bitmap bitmap = Bitmap.createBitmap(
                 iconSizePixels, iconSizePixels, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
