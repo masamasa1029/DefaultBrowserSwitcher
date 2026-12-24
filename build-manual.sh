@@ -19,8 +19,8 @@
 
 set -eu
 
-version_name="1.2.2"
-version_code="6"
+version_name="1.2.3"
+version_code="7"
 shizuku_version="13.1.5"
 min_sdk_version="31"
 target_sdk_version="35"

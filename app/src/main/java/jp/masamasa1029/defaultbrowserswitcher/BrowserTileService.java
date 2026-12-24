@@ -102,12 +102,14 @@ public class BrowserTileService extends TileService {
         // コマンドの完了を待たずにタイルを先に切り替えて表示する。
         // 失敗したら本当の状態へ戻す。
         updateTileStateFor(nextPackageName);
+        long tileUpdateMillis =
+                SystemClock.elapsedRealtime() - clickStartMillis;
         Log.d("BrowserTileService", "tile updated in "
-                + (SystemClock.elapsedRealtime() - clickStartMillis)
-                + "ms");
+                + tileUpdateMillis + "ms");
         int requestNumber = ++switchRequestCount;
         Handler mainHandler = new Handler(Looper.getMainLooper());
         switchExecutor.execute(() -> {
+            long switchStartMillis = SystemClock.elapsedRealtime();
             Exception failure = null;
             try {
                 DefaultBrowserRole.switchDefaultBrowser(
@@ -123,10 +125,15 @@ public class BrowserTileService extends TileService {
                             "切り替えられなかったよ。タイル長押しでアプリを開いて許可を確認してね",
                             Toast.LENGTH_LONG).show();
                 } else if (requestNumber == switchRequestCount) {
+                    // 遅さの切り分け用に、所要時間をしばらく表示する。
+                    long switchMillis = SystemClock.elapsedRealtime()
+                            - switchStartMillis;
                     Toast.makeText(this,
                             "デフォルトブラウザ: "
-                                    + labelForPackageName(nextPackageName),
-                            Toast.LENGTH_SHORT).show();
+                                    + labelForPackageName(nextPackageName)
+                                    + "（表示" + tileUpdateMillis
+                                    + "ms・切替" + switchMillis + "ms）",
+                            Toast.LENGTH_LONG).show();
                 }
             });
         });
