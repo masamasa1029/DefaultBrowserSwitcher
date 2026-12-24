@@ -1,6 +1,7 @@
 package jp.masamasa1029.defaultbrowserswitcher;
 
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.graphics.Insets;
 import android.os.Handler;
@@ -22,6 +23,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import rikka.shizuku.Shizuku;
+
 /**
  * ブラウザ一覧の画面。
  * 行をタップするとそのブラウザをデフォルトにし、
@@ -29,7 +32,11 @@ import java.util.Set;
  */
 public class MainActivity extends Activity {
 
+    private static final int SHIZUKU_PERMISSION_REQUEST_CODE = 1;
+
     private TextView currentDefaultLabel;
+    private TextView privilegeStatusLabel;
+    private Button shizukuPermissionButton;
     private BrowserListAdapter browserListAdapter;
     private final List<BrowserCatalog.BrowserEntry> browsers =
             new ArrayList<>();
@@ -69,6 +76,72 @@ public class MainActivity extends Activity {
 
         Button reloadButton = findViewById(R.id.reloadButton);
         reloadButton.setOnClickListener(view -> reloadBrowsers());
+
+        privilegeStatusLabel = findViewById(R.id.privilegeStatusLabel);
+        shizukuPermissionButton =
+                findViewById(R.id.shizukuPermissionButton);
+        shizukuPermissionButton.setOnClickListener(view ->
+                ShizukuSwitch.requestPermission(
+                        SHIZUKU_PERMISSION_REQUEST_CODE));
+
+        // Shizukuの許可結果と、起動・停止を画面へ反映する。
+        Shizuku.addRequestPermissionResultListener(
+                shizukuPermissionResultListener);
+        Shizuku.addBinderReceivedListenerSticky(
+                shizukuBinderReceivedListener);
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener);
+    }
+
+    /** Shizukuの許可結果を受け取る。 */
+    private final Shizuku.OnRequestPermissionResultListener
+            shizukuPermissionResultListener = (requestCode, grantResult) -> {
+        if (requestCode != SHIZUKU_PERMISSION_REQUEST_CODE) {
+            return;
+        }
+        runOnUiThread(() -> {
+            updatePrivilegeStatus();
+            Toast.makeText(this,
+                    grantResult == PackageManager.PERMISSION_GRANTED
+                            ? "Shizukuの許可が出たよ"
+                            : "Shizukuの許可が出なかったよ",
+                    Toast.LENGTH_SHORT).show();
+        });
+    };
+
+    /** Shizukuが起動したら状態表示を更新する。 */
+    private final Shizuku.OnBinderReceivedListener
+            shizukuBinderReceivedListener =
+            () -> runOnUiThread(this::updatePrivilegeStatus);
+
+    /** Shizukuが止まったら状態表示を更新する。 */
+    private final Shizuku.OnBinderDeadListener shizukuBinderDeadListener =
+            () -> runOnUiThread(this::updatePrivilegeStatus);
+
+    /** 画面を閉じるときにShizukuのリスナーを外す。 */
+    @Override
+    protected void onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(
+                shizukuPermissionResultListener);
+        Shizuku.removeBinderReceivedListener(
+                shizukuBinderReceivedListener);
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener);
+        super.onDestroy();
+    }
+
+    /** rootとShizukuのどちらで切り替えるかを表示する。 */
+    private void updatePrivilegeStatus() {
+        if (ShizukuSwitch.isGranted()) {
+            privilegeStatusLabel.setText("切り替え方法: Shizuku（許可済み）");
+            shizukuPermissionButton.setVisibility(View.GONE);
+        } else if (ShizukuSwitch.isAvailable()) {
+            privilegeStatusLabel.setText(
+                    "切り替え方法: root（Shizukuは未許可）");
+            shizukuPermissionButton.setVisibility(View.VISIBLE);
+        } else {
+            privilegeStatusLabel.setText(
+                    "切り替え方法: root（Shizukuは起動していない）");
+            shizukuPermissionButton.setVisibility(View.GONE);
+        }
     }
 
     /** 画面へ戻るたびに一覧と現在のデフォルトを読み直す。 */
@@ -103,6 +176,7 @@ public class MainActivity extends Activity {
                             this, currentDefaultPackageName));
         }
         browserListAdapter.notifyDataSetChanged();
+        updatePrivilegeStatus();
     }
 
     /** タップされたブラウザをデフォルトへ切り替える。 */
@@ -138,7 +212,7 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show();
                 } else {
                     Toast.makeText(this,
-                            "切り替えられなかったよ。root許可を確認してね",
+                            "切り替えられなかったよ。rootかShizukuの許可を確認してね",
                             Toast.LENGTH_LONG).show();
                 }
             });

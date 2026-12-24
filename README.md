@@ -1,6 +1,7 @@
 # DefaultBrowserSwitcher
 
-デフォルトブラウザを切り替える小さなAndroidアプリ（root必須）。
+デフォルトブラウザを切り替える小さなAndroidアプリ
+（rootまたはShizukuが必要）。
 
 - アプリ画面で、インストール済みブラウザの一覧から好きなものを
   タップしてデフォルトに切り替えられる。
@@ -10,10 +11,16 @@
   アイコンと名前になる。
 
 通常アプリには他アプリをデフォルトブラウザにする口が無いため、
-root経由で `cmd role add-role-holder` を実行する。root許可が必要で、
-許可の確認画面が出ないroot環境では、先にroot管理アプリ側で
-このアプリへ許可しておく。通信権限は無く、ブラウザ一覧の取得に
-必要な範囲だけマニフェストの `queries` で宣言している。
+特権経由で `cmd role add-role-holder` を実行する。経路は2つあり、
+Shizukuの許可が出ていればShizukuを、無ければrootを使う。
+
+- Shizukuを使う場合: Shizukuを起動した状態でアプリ画面を開き、
+  「Shizukuの許可を求める」から許可する。rootは要らない。
+- rootを使う場合: root許可が必要で、許可の確認画面が出ない
+  root環境では、先にroot管理アプリ側でこのアプリへ許可しておく。
+
+通信権限は無く、ブラウザ一覧の取得に必要な範囲だけ
+マニフェストの `queries` で宣言している。
 
 クイック設定タイルは編集画面から「ブラウザ」を追加する。
 タイルを長押しすると、このアプリの画面が開く。
@@ -22,8 +29,9 @@ root経由で `cmd role add-role-holder` を実行する。root許可が必要�
 
 ## ビルド
 
-依存ライブラリなしのJavaアプリ。Gradleを使わず、Android SDK
-ツールだけでAPKを作る `build-manual.sh` を使う。署名鍵は
+Javaアプリで、依存はShizuku APIライブラリだけ。Gradleを使わず、
+Android SDKツールだけでAPKを作る `build-manual.sh` を使う
+(ライブラリはMaven Centralから取得してSHA-256を照合する)。署名鍵は
 環境変数 `SIGNING_KEYSTORE` と
 `SIGNING_KEYSTORE_PASSWORD_FILE` で渡す。
 

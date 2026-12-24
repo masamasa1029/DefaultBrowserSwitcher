@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
  * - cmd role: ロールの担当を変えるシェルコマンド
  *
  * 通常アプリには他アプリをデフォルトブラウザにする口が無いため、
- * root経由で cmd role を実行する。初回にroot許可が必要。
+ * 特権経由で cmd role を実行する。使える経路は2つで、
+ * Shizukuの許可が出ていればそちらを、無ければrootを使う。
  * 末尾のフラグ 1 は、切り替え時にブラウザのプロセスを殺さない指定。
  */
 final class DefaultBrowserRole {
@@ -38,6 +39,40 @@ final class DefaultBrowserRole {
             throw new IllegalArgumentException(
                     "package name is not valid: " + packageName);
         }
+        Exception failure = null;
+        boolean shizukuGranted = ShizukuSwitch.isGranted();
+        if (shizukuGranted) {
+            try {
+                ShizukuSwitch.switchDefaultBrowser(context, packageName);
+            } catch (Exception exception) {
+                failure = exception;
+            }
+        }
+        if (failure != null || !shizukuGranted) {
+            try {
+                switchViaRoot(packageName);
+                failure = null;
+            } catch (Exception exception) {
+                if (failure == null) {
+                    failure = exception;
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+
+        String currentPackageName =
+                BrowserCatalog.currentDefaultPackageName(context);
+        if (!packageName.equals(currentPackageName)) {
+            throw new IllegalStateException(
+                    "default browser did not change to " + packageName
+                            + " (current: " + currentPackageName + ")");
+        }
+    }
+
+    /** root経由で cmd role を実行する。 */
+    private static void switchViaRoot(String packageName) throws Exception {
         String command = "cmd role add-role-holder --user 0 "
                 + "android.app.role.BROWSER " + packageName + " 1";
         Process process = new ProcessBuilder("su", "-c", command)
@@ -56,13 +91,6 @@ final class DefaultBrowserRole {
         if (process.waitFor() != 0) {
             throw new SecurityException(
                     "cmd role failed: " + output.trim());
-        }
-        String currentPackageName =
-                BrowserCatalog.currentDefaultPackageName(context);
-        if (!packageName.equals(currentPackageName)) {
-            throw new IllegalStateException(
-                    "default browser did not change to " + packageName
-                            + " (current: " + currentPackageName + ")");
         }
     }
 }

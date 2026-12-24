@@ -91,7 +91,7 @@ public class BrowserTileService extends TileService {
                             Toast.LENGTH_SHORT).show();
                 } else {
                     Toast.makeText(this,
-                            "切り替えられなかったよ。root許可を確認してね",
+                            "切り替えられなかったよ。タイル長押しでアプリを開いて許可を確認してね",
                             Toast.LENGTH_LONG).show();
                 }
             });

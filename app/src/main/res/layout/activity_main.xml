@@ -19,8 +19,23 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="行をタップすると、そのブラウザがデフォルトになるよ。右のチェックはクイック設定タイルで巡回する対象で、チェックした順に番号が付いてその順番で切り替わるよ。root許可が必要だよ。"
+        android:text="行をタップすると、そのブラウザがデフォルトになるよ。右のチェックはクイック設定タイルで巡回する対象で、チェックした順に番号が付いてその順番で切り替わるよ。rootかShizukuの許可が必要だよ。"
         android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/privilegeStatusLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/shizukuPermissionButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Shizukuの許可を求める"
+        android:visibility="gone" />
 
     <ListView
         android:id="@+id/browserListView"
