@@ -38,12 +38,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <!-- ShizukuProviderより先に起動してSui自動初期化を止める。 -->
-        <provider
-            android:name=".EarlyInitProvider"
-            android:authorities="jp.masamasa1029.defaultbrowserswitcher.earlyinit"
-            android:exported="false"
-            android:initOrder="100" />
         <!-- ShizukuからBinderを受け取るための窓口。
              permissionは通常アプリから触れないようにするための指定。 -->
         <provider

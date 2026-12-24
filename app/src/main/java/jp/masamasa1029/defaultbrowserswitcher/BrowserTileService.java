@@ -7,8 +7,6 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Handler;
-import android.os.SystemClock;
-import android.util.Log;
 import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
@@ -77,7 +75,6 @@ public class BrowserTileService extends TileService {
     @Override
     public void onClick() {
         super.onClick();
-        long clickStartMillis = SystemClock.elapsedRealtime();
         // タップ直後の表示を速くするため、存在確認はここではしない。
         // 入っていないブラウザは切り替え時に失敗として知らせる。
         List<String> cyclePackageNames = CycleSelectionStore.load(this);
@@ -102,10 +99,6 @@ public class BrowserTileService extends TileService {
         // コマンドの完了を待たずにタイルを先に切り替えて表示する。
         // 失敗したら本当の状態へ戻す。
         updateTileStateFor(nextPackageName);
-        long tileUpdateMillis =
-                SystemClock.elapsedRealtime() - clickStartMillis;
-        Log.d("BrowserTileService", "tile updated in "
-                + tileUpdateMillis + "ms");
         int requestNumber = ++switchRequestCount;
         Handler mainHandler = new Handler(Looper.getMainLooper());
         switchExecutor.execute(() -> {
