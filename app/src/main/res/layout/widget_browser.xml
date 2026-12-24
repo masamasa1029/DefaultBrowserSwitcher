@@ -31,7 +31,9 @@
         android:id="@+id/widget_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:background="@drawable/widget_label_background"
         android:maxLines="1"
         android:text="ブラウザ"
+        android:textColor="#FFFFFF"
         android:textSize="12sp" />
 </LinearLayout>
