@@ -7,11 +7,25 @@
     android:orientation="vertical"
     android:padding="4dp">
 
-    <ImageView
-        android:id="@+id/widget_icon"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:contentDescription="現在のデフォルトブラウザ" />
+    <FrameLayout
+        android:layout_width="56dp"
+        android:layout_height="56dp">
+
+        <ImageView
+            android:id="@+id/widget_icon"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center"
+            android:contentDescription="現在のデフォルトブラウザ" />
+
+        <!-- 本物のブラウザアイコンと見分けるための切り替えバッジ。 -->
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="bottom|end"
+            android:contentDescription="タップで切り替え"
+            android:src="@drawable/ic_widget_switch_badge" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/widget_label"
