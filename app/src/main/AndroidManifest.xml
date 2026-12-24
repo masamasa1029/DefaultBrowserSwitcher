@@ -65,6 +65,12 @@
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
+            <!-- アクティブタイル宣言。これが無いと受動タイル扱いで、
+                 パネル表示時の接続が後回しにされ、タップの反応が
+                 数秒遅れることがある。 -->
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
         </service>
     </application>
 </manifest>
