@@ -13,9 +13,11 @@ import android.service.quicksettings.TileService;
 import android.widget.Toast;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * クイック設定タイル。
@@ -24,7 +26,19 @@ import java.util.Set;
  */
 public class BrowserTileService extends TileService {
 
-    private boolean switching;
+    /** 変換済みタイルアイコンの置き場。プロセスが生きている間だけ持つ。 */
+    private static final Map<String, Icon> TILE_ICON_CACHE =
+            new ConcurrentHashMap<>();
+
+    /** 切り替えコマンドを順番に実行する作業列。 */
+    private final ExecutorService switchExecutor =
+            Executors.newSingleThreadExecutor();
+
+    /** タイルに今表示しているブラウザ。先行表示の起点になる。 */
+    private String displayedPackageName;
+
+    /** 切り替え要求の通し番号。最後の要求だけ結果を知らせる。 */
+    private int switchRequestCount;
 
     /** アプリ側で切り替えた後などに、タイル表示の更新を頼む。 */
     static void requestUpdate(Context context) {
@@ -44,15 +58,18 @@ public class BrowserTileService extends TileService {
     public void onStartListening() {
         super.onStartListening();
         updateTileState();
+        // 巡回対象のアイコンを先に作っておくと、タップ時の表示が速い。
+        new Thread(() -> {
+            for (String packageName : installedCyclePackageNames()) {
+                iconForPackageName(packageName);
+            }
+        }).start();
     }
 
     /** タップされたら巡回リストの次のブラウザへ切り替える。 */
     @Override
     public void onClick() {
         super.onClick();
-        if (switching) {
-            return;
-        }
         List<String> cyclePackageNames = installedCyclePackageNames();
         if (cyclePackageNames.size() < 2) {
             Toast.makeText(this,
@@ -61,17 +78,23 @@ public class BrowserTileService extends TileService {
             updateTileState();
             return;
         }
+        // 連打でも巡回が進むよう、起点は表示中のブラウザにする。
+        String startingPackageName = displayedPackageName != null
+                ? displayedPackageName
+                : BrowserCatalog.currentDefaultPackageName(this);
         String nextPackageName = CycleOrder.nextPackageName(
-                cyclePackageNames,
-                BrowserCatalog.currentDefaultPackageName(this));
+                cyclePackageNames, startingPackageName);
         if (nextPackageName == null) {
             updateTileState();
             return;
         }
 
-        switching = true;
+        // コマンドの完了を待たずにタイルを先に切り替えて表示する。
+        // 失敗したら本当の状態へ戻す。
+        updateTileStateFor(nextPackageName);
+        int requestNumber = ++switchRequestCount;
         Handler mainHandler = new Handler(Looper.getMainLooper());
-        new Thread(() -> {
+        switchExecutor.execute(() -> {
             Exception failure = null;
             try {
                 DefaultBrowserRole.switchDefaultBrowser(
@@ -81,33 +104,27 @@ public class BrowserTileService extends TileService {
             }
             Exception resultFailure = failure;
             mainHandler.post(() -> {
-                switching = false;
-                updateTileState();
-                if (resultFailure == null) {
+                if (resultFailure != null) {
+                    updateTileState();
+                    Toast.makeText(this,
+                            "切り替えられなかったよ。タイル長押しでアプリを開いて許可を確認してね",
+                            Toast.LENGTH_LONG).show();
+                } else if (requestNumber == switchRequestCount) {
                     Toast.makeText(this,
                             "デフォルトブラウザ: "
                                     + BrowserCatalog.labelForPackageName(
                                             this, nextPackageName),
                             Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(this,
-                            "切り替えられなかったよ。タイル長押しでアプリを開いて許可を確認してね",
-                            Toast.LENGTH_LONG).show();
                 }
             });
-        }).start();
+        });
     }
 
     /** 巡回対象のうち、今も入っているブラウザだけを順番どおりに返す。 */
     private List<String> installedCyclePackageNames() {
-        Set<String> installedPackageNames = new HashSet<>();
-        for (BrowserCatalog.BrowserEntry browser
-                : BrowserCatalog.listBrowsers(this)) {
-            installedPackageNames.add(browser.packageName);
-        }
         List<String> cyclePackageNames = new ArrayList<>();
         for (String packageName : CycleSelectionStore.load(this)) {
-            if (installedPackageNames.contains(packageName)) {
+            if (BrowserCatalog.isInstalled(this, packageName)) {
                 cyclePackageNames.add(packageName);
             }
         }
@@ -116,12 +133,17 @@ public class BrowserTileService extends TileService {
 
     /** タイルのアイコン・名前・状態を現在のデフォルトに合わせる。 */
     private void updateTileState() {
+        updateTileStateFor(
+                BrowserCatalog.currentDefaultPackageName(this));
+    }
+
+    /** タイルのアイコン・名前・状態を指定したブラウザに合わせる。 */
+    private void updateTileStateFor(String currentPackageName) {
         Tile tile = getQsTile();
         if (tile == null) {
             return;
         }
-        String currentPackageName =
-                BrowserCatalog.currentDefaultPackageName(this);
+        displayedPackageName = currentPackageName;
         tile.setLabel("ブラウザ");
         if (currentPackageName == null) {
             tile.setState(Tile.STATE_INACTIVE);
@@ -153,6 +175,10 @@ public class BrowserTileService extends TileService {
      * 明るい部分ほど透明に、暗い部分ほど濃くなる。
      */
     private Icon iconForPackageName(String packageName) {
+        Icon cachedIcon = TILE_ICON_CACHE.get(packageName);
+        if (cachedIcon != null) {
+            return cachedIcon;
+        }
         Drawable drawable =
                 BrowserCatalog.iconForPackageName(this, packageName);
         if (drawable == null) {
@@ -181,6 +207,8 @@ public class BrowserTileService extends TileService {
         }
         bitmap.setPixels(pixels, 0, iconSizePixels,
                 0, 0, iconSizePixels, iconSizePixels);
-        return Icon.createWithBitmap(bitmap);
+        Icon tileIcon = Icon.createWithBitmap(bitmap);
+        TILE_ICON_CACHE.put(packageName, tileIcon);
+        return tileIcon;
     }
 }

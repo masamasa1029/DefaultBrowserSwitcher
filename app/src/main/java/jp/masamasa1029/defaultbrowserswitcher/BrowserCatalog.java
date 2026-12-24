@@ -151,6 +151,16 @@ final class BrowserCatalog {
         return resolveInfo.activityInfo.packageName;
     }
 
+    /** そのパッケージが今も入っているかどうか。 */
+    static boolean isInstalled(Context context, String packageName) {
+        try {
+            context.getPackageManager().getApplicationInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException exception) {
+            return false;
+        }
+    }
+
     /** パッケージ名から表示名を取る。取れなければパッケージ名そのもの。 */
     static String labelForPackageName(Context context, String packageName) {
         try {
