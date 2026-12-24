@@ -7,19 +7,13 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="デフォルトブラウザ切替"
-        android:textSize="22sp"
-        android:textStyle="bold" />
-
+    <!-- 題名はアクションバーのアプリ名で出るため、ここには置かない。 -->
     <TextView
         android:id="@+id/currentDefaultLabel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textSize="16sp" />
+        android:textSize="18sp"
+        android:textStyle="bold" />
 
     <TextView
         android:layout_width="match_parent"

@@ -11,10 +11,8 @@ import android.os.Build;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * インストール済みブラウザの一覧と、現在のデフォルトブラウザの取得。
@@ -23,8 +21,10 @@ import java.util.Set;
  * - BROWSABLE: ブラウザから開けることを示すIntentカテゴリ
  * - ResolveInfo: Intentを受け取れるアプリの情報
  *
- * ブラウザ候補は、汎用的な http / https のURLを両方開けるアプリに絞る。
- * 片方だけ、あるいは特定サイトのURLだけ開けるアプリは候補に入らない。
+ * ブラウザ候補は、Android自身がデフォルトブラウザの資格判定に使う
+ * 方法で集める。queryIntentActivities は通常、デフォルトブラウザが
+ * 設定済みだとその1件しか返さないため、MATCH_ALL 等のフラグを付けて
+ * 全候補を取り、exported で全Web URLを受け取れるものだけに絞る。
  * 他アプリが見える範囲はマニフェストの queries 宣言でブラウザに限ってある。
  */
 final class BrowserCatalog {
@@ -53,14 +53,26 @@ final class BrowserCatalog {
         return intent;
     }
 
-    /** Intentを受け取れるアプリ一覧を取る。Android 13以降の新しい口を使う。 */
-    private static List<ResolveInfo> queryActivities(
-            PackageManager packageManager, Intent intent) {
+    /**
+     * デフォルトブラウザの資格があるアプリ一覧を取る。
+     * Android自身の資格判定と同じIntentとフラグを使う。
+     * MATCH_ALL が無いと、デフォルト設定済みのブラウザ1件しか返らない。
+     */
+    private static List<ResolveInfo> queryBrowserActivities(
+            PackageManager packageManager) {
+        Intent browserIntent = new Intent(Intent.ACTION_VIEW);
+        browserIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+        browserIntent.setData(Uri.fromParts("http", "", null));
+        int queryFlags = PackageManager.MATCH_ALL
+                | PackageManager.MATCH_DIRECT_BOOT_AWARE
+                | PackageManager.MATCH_DIRECT_BOOT_UNAWARE
+                | PackageManager.MATCH_DEFAULT_ONLY;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return packageManager.queryIntentActivities(intent,
-                    PackageManager.ResolveInfoFlags.of(0));
+            return packageManager.queryIntentActivities(browserIntent,
+                    PackageManager.ResolveInfoFlags.of(queryFlags));
         }
-        return packageManager.queryIntentActivities(intent, 0);
+        return packageManager.queryIntentActivities(
+                browserIntent, queryFlags);
     }
 
     /** Intentの既定の受け取り先を取る。無ければ null。 */
@@ -81,17 +93,12 @@ final class BrowserCatalog {
      */
     static List<BrowserEntry> listBrowsers(Context context) {
         PackageManager packageManager = context.getPackageManager();
-        Set<String> httpsPackageNames = new HashSet<>();
-        for (ResolveInfo resolveInfo
-                : queryActivities(packageManager, browseIntent("https"))) {
-            httpsPackageNames.add(resolveInfo.activityInfo.packageName);
-        }
-
         Map<String, BrowserEntry> browserByPackageName = new HashMap<>();
         for (ResolveInfo resolveInfo
-                : queryActivities(packageManager, browseIntent("http"))) {
+                : queryBrowserActivities(packageManager)) {
             String packageName = resolveInfo.activityInfo.packageName;
-            if (!httpsPackageNames.contains(packageName)
+            if (!resolveInfo.activityInfo.exported
+                    || !handlesAllWebDataUris(resolveInfo)
                     || packageName.equals(context.getPackageName())
                     || packageName.equals("android")
                     || browserByPackageName.containsKey(packageName)) {
@@ -111,6 +118,22 @@ final class BrowserCatalog {
                         String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(entry -> entry.packageName));
         return browsers;
+    }
+
+    /**
+     * 全てのWeb URLを受け取れるアプリかどうか。
+     * Androidの資格判定が使う handleAllWebDataURI は公開SDKに無いため
+     * リフレクションで読み、読めない端末では候補から外さない。
+     * 資格が無いアプリを選んだ場合は、切り替え時に失敗として知らせる。
+     */
+    private static boolean handlesAllWebDataUris(ResolveInfo resolveInfo) {
+        try {
+            return ResolveInfo.class
+                    .getField("handleAllWebDataURI")
+                    .getBoolean(resolveInfo);
+        } catch (Exception exception) {
+            return true;
+        }
     }
 
     /**

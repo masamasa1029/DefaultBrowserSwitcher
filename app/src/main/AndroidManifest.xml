@@ -31,7 +31,7 @@
         </activity>
         <service
             android:name=".BrowserTileService"
-            android:label="ブラウザ切替"
+            android:label="ブラウザ"
             android:icon="@drawable/ic_tile_browser"
             android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

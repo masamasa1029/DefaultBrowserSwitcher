@@ -122,7 +122,7 @@ public class BrowserTileService extends TileService {
         }
         String currentPackageName =
                 BrowserCatalog.currentDefaultPackageName(this);
-        tile.setLabel("ブラウザ切替");
+        tile.setLabel("ブラウザ");
         if (currentPackageName == null) {
             tile.setState(Tile.STATE_INACTIVE);
             tile.setSubtitle("未設定");
@@ -145,6 +145,12 @@ public class BrowserTileService extends TileService {
     /**
      * ブラウザ自身のアプリアイコンをタイル用アイコンにする。
      * 取れなければ地球儀のアイコンへ戻す。
+     *
+     * クイック設定のアイコンは単色に染められ、色は消えて
+     * 透明度だけが残る。そのまま渡すと丸いアイコンはただの円盤に
+     * なって見分けが付かないため、明るさを透明度へ変換して
+     * アイコン内部の模様が残るようにする。
+     * 明るい部分ほど透明に、暗い部分ほど濃くなる。
      */
     private Icon iconForPackageName(String packageName) {
         Drawable drawable =
@@ -158,6 +164,23 @@ public class BrowserTileService extends TileService {
         Canvas canvas = new Canvas(bitmap);
         drawable.setBounds(0, 0, iconSizePixels, iconSizePixels);
         drawable.draw(canvas);
+
+        int[] pixels = new int[iconSizePixels * iconSizePixels];
+        bitmap.getPixels(pixels, 0, iconSizePixels,
+                0, 0, iconSizePixels, iconSizePixels);
+        for (int index = 0; index < pixels.length; index++) {
+            int pixel = pixels[index];
+            int originalAlpha = (pixel >>> 24) & 0xFF;
+            int red = (pixel >> 16) & 0xFF;
+            int green = (pixel >> 8) & 0xFF;
+            int blue = pixel & 0xFF;
+            int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
+            int patternAlpha = Math.min(255, (255 - luminance) * 3 / 2);
+            int alpha = originalAlpha * patternAlpha / 255;
+            pixels[index] = (alpha << 24) | 0x00FFFFFF;
+        }
+        bitmap.setPixels(pixels, 0, iconSizePixels,
+                0, 0, iconSizePixels, iconSizePixels);
         return Icon.createWithBitmap(bitmap);
     }
 }
