@@ -92,7 +92,7 @@ jobs:
             fi
           fi
           {
-            echo "デフォルトブラウザを切り替えるアプリ（root必須） ${tag_name} です。"
+            echo "デフォルトブラウザを切り替えるアプリ（rootまたはShizukuが必要） ${tag_name} です。"
             echo
             echo "## 変更点"
             echo
